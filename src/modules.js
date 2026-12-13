@@ -267,37 +267,48 @@ function decisionCenter(parent){
 }
 
 const routes={decisions:decisionCenter,generation:gen,inverter,revenue,grid:gridManagement,plant,data:dataManagement,models:modelAnalytics,alerts:alertsPage};
+const studioViews=['overview','production','battery','billing'];
 function rerender(){
+ const studio=studioViews.includes(section);
+ $('studio').hidden=!studio;$('legacy').hidden=studio;
+ document.querySelectorAll('[data-view]').forEach(a=>{if(a.dataset.view===section)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ $('intelButton').classList.toggle('active',!studio);
+ for(const [key] of list)navigation.querySelector('[data-tab="'+key+'"]').setAttribute('aria-pressed',key===section);
+ $('dateField').hidden=!(studio||section==='operations'||section==='inverter'||section==='decisions');
+ if(studio){window.SolarStudio?.show(section);return;}
+ window.SolarStudio?.hide();
  const title=list.find(x=>x[0]===section)[1];
  $('pageTitle').textContent=section==='operations'?'Plant operations':title;
  const overview=section==='operations';
  $('viewControls').hidden=!overview;
- $('dateField').hidden=!(overview||section==='inverter'||section==='decisions');
  $('operations').hidden=!overview;$('planning').hidden=true;moduleView.hidden=overview;
- for(const [key] of list)navigation.querySelector('[data-tab="'+key+'"]').setAttribute('aria-pressed',key===section);
  if(overview){setView(false);return;}
  moduleView.replaceChildren();routes[section](moduleView);
 }
 for(const [key,label] of list){
  const button=node('button',label,navigation);button.type='button';button.dataset.tab=key;
- button.onclick=()=>{if(location.hash.slice(1)===key){rerender();return;}location.hash=key;};
+ button.onclick=()=>{closeIntel();if(location.hash.slice(1)===key){rerender();return;}location.hash=key;};
 }
 function readRoute(){
- section=list.some(([key])=>location.hash.slice(1)===key)?location.hash.slice(1):'operations';
+ const wanted=location.hash.slice(1);
+ section=list.some(([key])=>wanted===key)||studioViews.includes(wanted)?wanted:'overview';
  rerender();
 }
-$('date').onchange=()=>section==='operations'?operations():rerender();
+$('date').onchange=()=>studioViews.includes(section)?window.SolarStudio?.dateChanged():section==='operations'?operations():rerender();
 window.addEventListener('hashchange',readRoute);
 let resizeTimer;
 window.addEventListener('resize',()=>{
- clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>section==='operations'?($('planning').hidden?operations():planning()):rerender(),70);
+ clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>studioViews.includes(section)?window.SolarStudio?.resize():section==='operations'?($('planning').hidden?operations():planning()):rerender(),70);
 });
-readRoute();
+function closeIntel(){$('intelButton').setAttribute('aria-expanded','false');$('intelMenu').classList.remove('open');}
+$('intelButton').onclick=e=>{e.stopPropagation();const open=!$('intelMenu').classList.contains('open');$('intelMenu').classList.toggle('open',open);$('intelButton').setAttribute('aria-expanded',String(open));if(open)navigation.querySelector('button')?.focus();};
+document.addEventListener('click',e=>{if(!$('intelMenu').contains(e.target))closeIntel();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('intelMenu').classList.contains('open')){closeIntel();$('intelButton').focus();}});
 
 const fullscreen=$('fullscreen'), fullscreenStatus=$('fullscreen-status');
 function syncFullscreen(){
  const active=Boolean(document.fullscreenElement);
- fullscreen.textContent=active?'Exit full screen':'Full screen';
+ $('fullscreenLabel').textContent=active?'Exit full screen':'Full screen';fullscreen.title=$('fullscreenLabel').textContent;
  fullscreen.setAttribute('aria-pressed',String(active));
 }
 document.addEventListener('fullscreenchange',syncFullscreen);
@@ -314,9 +325,11 @@ fullscreen.onclick=async()=>{
 const themeToggle=$('theme-toggle');
 function setTheme(dark){
  document.documentElement.dataset.theme=dark?'dark':'light';
- themeToggle.textContent=dark?'Light theme':'Dark theme';
+ $('themeLabel').textContent=dark?'Light theme':'Dark theme';themeToggle.title=$('themeLabel').textContent;
+ document.querySelector('meta[name=theme-color]').content=dark?'#0b0d14':'#f3f4f7';
  themeToggle.setAttribute('aria-pressed',String(dark));
  document.querySelectorAll('canvas').forEach(canvas=>canvas.redrawTheme?.());
+ window.SolarStudio?.themeChanged?.();
 }
 try{setTheme(localStorage.getItem('solariq-theme')==='dark');}catch{setTheme(false);}
 themeToggle.onclick=()=>{
@@ -324,3 +337,5 @@ themeToggle.onclick=()=>{
  setTheme(dark);
  try{localStorage.setItem('solariq-theme',dark?'dark':'light');}catch{}
 };
+
+window.SolarRouter={readRoute,rerender};
