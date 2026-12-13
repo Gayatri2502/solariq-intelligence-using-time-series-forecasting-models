@@ -6,7 +6,7 @@ SolarIQ turns raw solar plant telemetry into decisions. It replays a 1 MW plant 
 
 ![SolarIQ replaying a plant day](docs/screenshots/replay.gif)
 
-▶ **[Watch the full walkthrough (MP4)](docs/screenshots/solariq-walkthrough.mp4)** · **Live demo:** https://alphacentauric-bi.vercel.app (the redesign goes live once this branch is merged into `main`)
+▶ **[Watch the full walkthrough (MP4)](docs/screenshots/solariq-walkthrough.mp4)** · **Live demo:** https://alphacentauric-bi.vercel.app
 
 ---
 
