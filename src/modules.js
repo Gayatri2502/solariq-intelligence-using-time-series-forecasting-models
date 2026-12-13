@@ -100,12 +100,12 @@ function revenue(parent){
  const applied=1+scenario;
  const weekend=data.schedule.schedule||[],cfg=data.config;
  const projectedExportRevenue=total(weekend.map(r=>r.export_kwh*cfg.export_rate))*applied;
- summary(parent,[['Recorded export revenue',money(total(d.actual_revenue)),'198 observed days'],
+ summary(parent,[['Recorded solar value',money(total(d.actual_revenue)),'Export plus self-consumed value · 198 days'],
  ['Avoided import value',money(total(d.savings)),'Self-consumed kWh × interval tariff'],
  ['Import spend',money(total(d.import_cost)),'Meter import × interval tariff'],
  ['Next-day export scenario',weekend.length?money(projectedExportRevenue):'—','MILP export × configured scenario rate']]);
  const h=grid(parent);
- chart(h,'Daily commercial flows · INR',[trace('Recorded export revenue',d.actual_revenue),trace('Avoided import value',d.savings,2),trace('Import cost',d.import_cost,1)],d.date);
+ chart(h,'Daily commercial flows · INR',[trace('Recorded solar value',d.actual_revenue),trace('Avoided import value',d.savings,2),trace('Import cost',d.import_cost,1)],d.date);
  bars(h,'Scenario valuation · next day',[['Export revenue',projectedExportRevenue],['Import energy cost',total(weekend.map(r=>r.import_kwh*cfg.import_rate))*applied,color.amber]],'INR');
  const n=card(parent,'Rate assumptions');node('p','Configured base rate: '+'₹'+fmt(cfg.import_rate,2)+' per kWh import and '+'₹'+fmt(cfg.export_rate,2)+' per kWh export (chart uses exact rate values). The selector reprices the fixed schedule. Demand charges, operating costs and settlement are outside this repricing.',n);
 }
@@ -226,7 +226,7 @@ function decisionCenter(parent){
  const curtailed=sumSchedule('curtailment_kwh'), used=d.savings[index];
  const factor=1+scenario, buy=data.config.import_rate, sell=data.config.export_rate;
  answer('How much money will I earn?',schedule.length?money(exp*sell*factor)+' projected export income':'Next-day valuation unavailable',
-  'On '+localDate+', recorded export income was '+money(d.actual_revenue[index])+' and estimated avoided import value was '+money(used)+
+  'On '+localDate+', recorded solar value (export plus self-consumed) was '+money(d.actual_revenue[index])+' and estimated avoided import value was '+money(used)+
   '. '+(schedule.length?'The '+date+' schedule implies '+money(imp*buy*factor)+' in import energy cost at the selected tariff scenario.':''),
   'revenue','Review tariff assumptions');
  const surplus=total(schedule.map(row=>Math.max(0,row.generation_kwh-row.demand_kwh)));

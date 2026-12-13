@@ -44,10 +44,13 @@ for d in days:
     }
 
 wd = wea.groupby('date').agg(ambient=('ambient_c', 'mean'), tmax=('ambient_c', 'max'), rain=('rain_mm', 'sum'), cloud=('cloud_pct', 'mean'), humidity=('humidity_pct', 'mean'))
+money = pd.DataFrame({'date': grid.date, 'import_cost': grid.import_kwh * tar.import_rate, 'export_credit': grid.export_kwh * tar.export_rate,
+                      'self_value': grid.self_consumed_kwh * tar.import_rate, 'demand_cost': dem.demand_kwh * tar.import_rate}).groupby('date').sum()
 bd = bat.groupby('date').agg(charge=('charge_kwh', 'sum'), discharge=('discharge_kwh', 'sum'))
 idd = inv[inv.ac_kw > 0].groupby(['date', 'device']).temperature_c.max().unstack()
 history = {'date': list(wd.index), **{k: r(wd[k], 1) for k in wd.columns},
            'battery_charge': r(bd.charge, 1), 'battery_discharge': r(bd.discharge, 1),
+           **{k: r(money[k], 0) for k in money.columns},
            'inverter_tmax': {k: r(idd[k], 1) for k in idd.columns}}
 (root / 'data/studio-data.json').write_text(json.dumps({'replay': replay, 'history': history}, allow_nan=False))
 print('days', days, 'history', len(history['date']))

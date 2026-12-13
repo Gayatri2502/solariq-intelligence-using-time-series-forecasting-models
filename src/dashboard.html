@@ -155,7 +155,7 @@ function operations(){
  kpi(k,'Expected energy',fmt(m.expected)+' kWh','Workbook expected AC × 0.25 h');
  kpi(k,'Mean daylight availability',fmt(m.availability)+'%','POA above 50 W/m²');
  kpi(k,'Net import',fmt(m.exchange)+' kWh','Import less export');
- kpi(k,'Export revenue','₹'+fmt(m.exportRevenue,2),'Workbook recorded value');
+ kpi(k,'Solar value','₹'+fmt(m.exportRevenue,2),'Export plus self-consumed · workbook');
  const p=d.power,time=localTimes($('date').value,p.ac_kw.length);
  legend($('powerLegend'),[['Measured AC · kW',color.blue],['Expected AC · kW',color.amber]]);
  legend($('gridLegend'),[['Net import · kW (left)',color.blue,'observed-text'],['Battery SOC · kWh (right)',color.teal,'observed-text']]);

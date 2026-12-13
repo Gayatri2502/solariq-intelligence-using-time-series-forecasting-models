@@ -14,6 +14,7 @@ const f0=v=>fmt(v,0), f1=v=>fmt(v,1);
 const inr=v=>(v<0?'−':'')+'₹'+fmt(Math.abs(v),0);
 const inrK=v=>{const a=Math.abs(v);return (v<0?'−':'')+'₹'+(a>=1e7?fmt(a/1e7,2)+' Cr':a>=1e5?fmt(a/1e5,2)+' L':fmt(a,0));};
 const date=()=>$('date').value;
+const HM=()=>{const H=studioData.history;if(!H.saving)H.saving=H.demand_cost.map((v,i)=>v-(H.import_cost[i]-H.export_credit[i]));return H;};
 const dayIdx=()=>data.daily.date.indexOf(date());
 const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const monthName=m=>new Date(m+'-01T00:00:00').toLocaleString('en',{month:'short'});
@@ -261,11 +262,11 @@ views.overview=root=>{
   <div class="pv-chart"></div>
  </section>
  <section class="tile span-3 lift" aria-label="Savings">
-  ${head('leaf','Savings','avoided import value','<span class="badge good sv-delta">—</span>','color:var(--good)')}
+  ${head('leaf','Savings','bill avoided vs no solar','<span class="badge good sv-delta">—</span>','color:var(--good)')}
   <div class="legend-row" style="font-size:11px">Saved on ${esc(longDate(date()))}</div>
-  <div class="mid sv-day">${inr(daily.savings[di])}</div>
-  <div style="margin:10px -4px 0">${spark(daily.savings.slice(Math.max(0,di-29),di+1),'#16a34a')}</div>
-  <div class="kv" style="margin-top:8px"><div>Export revenue<strong>${inr(daily.actual_revenue[di])}</strong></div><div>Performance ratio<strong>${f1(daily.pr_pct[di])}%</strong></div></div>
+  <div class="mid sv-day">—</div>
+  <div style="margin:10px -4px 0">${spark(HM().saving.slice(Math.max(0,di-29),di+1),'#16a34a')}</div>
+  <div class="kv" style="margin-top:8px"><div>Export credit<strong>${inr(HM().export_credit[di])}</strong></div><div>Performance ratio<strong>${f1(daily.pr_pct[di])}%</strong></div></div>
  </section>
  <section class="tile span-3" aria-label="Live activity">
   ${head('bolt','Live activity','Events from the replay · <span class="act-t">—</span>','<span class="badge solar act-n">0</span>')}
@@ -275,9 +276,9 @@ views.overview=root=>{
   series:[{name:'Measured AC',values:p.ac_kw,color:'#f59e0b',area:true,clip:true},{name:'Plant demand',values:c.load,color:'#2563eb',clip:true,width:1.6},{name:'Expected AC',values:p.expected_kw,color:'#64748b',dash:true}],
   fmtY:v=>fmt(v,0),fmtTip:v=>fmt(v,0)+' kW',xTicks:5});
  root.querySelector('.spark-poa').innerHTML=spark(Array.from({length:24},(_,h)=>sum(p.poa_w_m2.slice(h*4,h*4+4))/4),'#f59e0b',140,22,true);
- const prev=daily.savings.slice(Math.max(0,di-30),di),avg=sum(prev)/(prev.length||1),delta=avg?((daily.savings[di]-avg)/avg*100):0;
+ const SV=HM().saving,prev=SV.slice(Math.max(0,di-30),di),avg=sum(prev)/(prev.length||1),delta=avg?((SV[di]-avg)/avg*100):0;
  set(root,'.sv-delta',(delta>=0?'+':'')+f1(delta)+'% vs 30-day avg');root.querySelector('.sv-delta').className='badge '+(delta>=0?'good':'warn')+' sv-delta';
- countUp(root.querySelector('.sv-day'),daily.savings[di],0,'₹');
+ countUp(root.querySelector('.sv-day'),SV[di],0,'₹');
  const bars=[...root.querySelectorAll('.solar-bars i')],h0=6,hours=Array.from({length:14},(_,k)=>h0+k);
  const hourKwh=hours.map(h=>sum(p.ac_kw.slice(h*4,h*4+4))*STEP_H),hmax=Math.max(...hourKwh,1);
  return t=>{
@@ -527,27 +528,27 @@ views.battery=root=>{
 
 views.billing=root=>{
  const daily=data.daily,di=dayIdx(),dt=date(),month=dt.slice(0,7);
- const idx=daily.date.map((x,i)=>i).filter(i=>daily.date[i].startsWith(month)&&i<=di);
- const pick=k=>idx.map(i=>daily[k][i]),M=k=>sum(pick(k));
+ const H=HM(),idx=daily.date.map((x,i)=>i).filter(i=>daily.date[i].startsWith(month)&&i<=di);
+ const pick=k=>idx.map(i=>(H[k]??daily[k])[i]),M=k=>sum(pick(k));
  const months=[...new Set(daily.date.map(x=>x.slice(0,7)))];
- const mAgg=(m,k)=>sum(daily[k].filter((_,i)=>daily.date[i].startsWith(m)));
+ const mAgg=(m,k)=>sum((H[k]??daily[k]).filter((_,i)=>daily.date[i].startsWith(m)));
  const prevM=months[months.indexOf(month)-1];
  const prevIdx=prevM?daily.date.map((x,i)=>i).filter(i=>daily.date[i].startsWith(prevM)).slice(0,idx.length):[];
- const prevSave=sum(prevIdx.map(i=>daily.savings[i]));
- const saved=M('savings'),imp=M('import_kwh'),exp=M('export_kwh'),cost=M('import_cost'),rev=M('actual_revenue'),net=cost-rev,without=cost+saved;
- const totalSaved=sum(daily.savings);
- root.innerHTML=`<div class="page-head" style="--accent:var(--good)"><div><p class="eyebrow">Tariff · ₹${fmt(cfg.import_rate,2)}/kWh import · ₹${fmt(cfg.export_rate,2)}/kWh export · ₹${f0(cfg.demand_charge_per_kw)}/kW demand</p><h1>Billing</h1>
-  <p class="lede">${monthName(month)} to ${esc(longDate(dt))}: ${net<0?'recorded export revenue exceeded import cost, a net credit of '+inr(-net)+'.':'net energy cost '+inr(net)+', '+f0(without>0?(1-net/without)*100:0)+'% below the same load without solar.'}</p></div>
+ const prevSave=sum(prevIdx.map(i=>H.saving[i]));
+ const saved=M('saving'),imp=M('import_kwh'),exp=M('export_kwh'),cost=M('import_cost'),rev=M('export_credit'),net=cost-rev,without=M('demand_cost');
+ const totalSaved=sum(H.saving);
+ root.innerHTML=`<div class="page-head" style="--accent:var(--good)"><div><p class="eyebrow">Time-of-use tariff · import ₹${fmt(Math.min(...day().x.import_rate),2)}–${fmt(Math.max(...day().x.import_rate),2)}/kWh · export ₹${fmt(day().x.export_rate[0],2)}/kWh</p><h1>Billing</h1>
+  <p class="lede">${monthName(month)} to ${esc(longDate(dt))}: ${net<0?'export credit exceeded import cost, a net credit of '+inr(-net)+'.':'net energy cost '+inr(net)+', '+f0(without>0?(1-net/without)*100:0)+'% below the same load without solar.'}</p></div>
   <div style="display:flex;gap:8px;align-items:center"><span class="badge">${icon.calendar.replace('<svg','<svg width="13" height="13" style="fill:none;stroke:currentColor;stroke-width:1.6"')} ${monthName(month)} ${month.slice(0,4)} · ${idx.length} days</span><a class="btn dark" href="/downloads/final-solar-workbook.xlsx" download>${icon.down} Workbook statement</a></div></div>
  <div class="bento">
   <section class="tile span-3 lift stat"><div class="lbl">Saved this month<span class="arrow" style="color:var(--good)">${icon.arrowUp}</span></div><div class="mid sv">₹0</div><div class="sub">${prevM?(saved>=prevSave?'+':'')+f1((saved-prevSave)/(prevSave||1)*100)+'% vs first '+idx.length+' days of '+monthName(prevM):'Avoided import value'}</div>${spark(pick('savings'),'#16a34a',200,30,false)}</section>
-  <section class="tile span-3 lift stat"><div class="lbl">Grid import<span class="arrow" style="color:var(--grid-ink)">${icon.arrowDown}</span></div><div class="mid"><span class="im">0</span><small>MWh</small></div><div class="sub">${inr(cost)} at interval tariffs</div></section>
-  <section class="tile span-3 lift stat"><div class="lbl">Export credit<span class="arrow" style="color:var(--solar)">${icon.arrowUp}</span></div><div class="mid"><span class="ex">0</span><small>MWh</small></div><div class="sub">${inr(rev)} recorded export revenue</div></section>
-  <section class="tile span-3 ink stat" style="overflow:hidden"><span class="glow-amber"></span><div class="lbl">Net energy cost<span class="badge dark" style="background:rgba(251,191,36,.15);border:0">month to date</span></div><div class="mid nt">₹0</div><div class="sub">vs ${inr(without)} without solar</div><div class="progress"><i style="width:${without>0?clamp(net/without*100,0,100):0}%"></i></div></section>
-  <section class="tile span-7 ink"><div class="tile-head"><span class="ico">${icon.leaf}</span><div><h2>Savings by month</h2><p>Avoided import value · ${months.length} workbook months</p></div><div class="right"><div style="text-align:right"><div class="mid">${inrK(totalSaved)}</div><span style="font-size:11px;color:#4ade80">${daily.date.length} days recorded</span></div></div></div><div class="sav"></div></section>
+  <section class="tile span-3 lift stat"><div class="lbl">Grid import<span class="arrow" style="color:var(--grid-ink)">${icon.arrowDown}</span></div><div class="mid"><span class="im">0</span><small>MWh</small></div><div class="sub">${inr(cost)} at time-of-use rates</div></section>
+  <section class="tile span-3 lift stat"><div class="lbl">Export credit<span class="arrow" style="color:var(--solar)">${icon.arrowUp}</span></div><div class="mid"><span class="ex">0</span><small>MWh</small></div><div class="sub">${inr(rev)} credited at the export tariff</div></section>
+  <section class="tile span-3 ink stat" style="overflow:hidden"><span class="glow-amber"></span><div class="lbl">Net energy bill<span class="badge dark" style="background:rgba(251,191,36,.15);border:0">month to date</span></div><div class="mid nt">₹0</div><div class="sub">vs ${inr(without)} without solar</div><div class="progress"><i style="width:${without>0?clamp(net/without*100,0,100):0}%"></i></div></section>
+  <section class="tile span-7 ink"><div class="tile-head"><span class="ico">${icon.leaf}</span><div><h2>Savings by month</h2><p>Bill without solar minus actual bill · ${months.length} months</p></div><div class="right"><div style="text-align:right"><div class="mid">${inrK(totalSaved)}</div><span style="font-size:11px;color:#4ade80">${daily.date.length} days recorded</span></div></div></div><div class="sav"></div></section>
   <section class="tile span-5">${head('grid','Grid balance',monthName(month)+' · kWh per day',legend([['Export','#f59e0b'],['Import','#475569']]))}<div class="mid" style="font-size:20px">${exp>=imp?'+':'−'}${f0(Math.abs(exp-imp))}<small>kWh net ${exp>=imp?'exporter':'importer'} this month</small></div><div class="gb"></div></section>
   <section class="tile span-7">${head('clock','Tariff timeline',esc(longDate(dt))+' · time-of-use import rate and grid import per 15 min','<span class="badge solar tou-now">—</span>')}<div class="tar"></div><div class="tariff"></div><div class="tariff-legend"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div><div class="legend-row tou-key" style="margin-top:8px"></div></section>
-  <section class="tile span-5">${head('doc','Monthly statements','Workbook energy accounts · net of export credit','<a class="btn" href="#revenue">Revenue analytics '+icon.arrowUp+'</a>')}<div class="stmts">${months.slice().reverse().map(m=>{const n=mAgg(m,'import_cost')-mAgg(m,'actual_revenue');return `<div class="invoice"><span class="ico">${icon.doc}</span><span><b>${monthName(m)} ${m.slice(0,4)}</b><small>${f0(mAgg(m,'import_kwh'))} kWh in · ${f0(mAgg(m,'export_kwh'))} kWh out · ${daily.date.filter(x=>x.startsWith(m)).length} days</small></span><span><strong>${inr(n)}</strong><em style="color:${n<=0?'var(--good)':'var(--muted)'}">${n<=0?'Net credit':'Net cost'}</em></span></div>`;}).join('')}</div></section>
+  <section class="tile span-5">${head('doc','Monthly statements','Import cost minus export credit','<a class="btn" href="#revenue">Revenue analytics '+icon.arrowUp+'</a>')}<div class="stmts">${months.slice().reverse().map(m=>{const n=mAgg(m,'import_cost')-mAgg(m,'export_credit');return `<div class="invoice"><span class="ico">${icon.doc}</span><span><b>${monthName(m)} ${m.slice(0,4)}</b><small>${f0(mAgg(m,'import_kwh'))} kWh in · ${f0(mAgg(m,'export_kwh'))} kWh out · ${daily.date.filter(x=>x.startsWith(m)).length} days</small></span><span><strong>${inr(n)}</strong><em style="color:var(--good)">saved ${inrK(mAgg(m,'saving'))}</em></span></div>`;}).join('')}</div></section>
   <section class="tile span-12">${head('bolt','Next-day dispatch economics','MILP advisory plan · '+esc(data.schedule.currency_basis||''),'<a class="btn" href="#grid">Battery schedule '+icon.arrowUp+'</a>')}
    <div class="bento" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
    <div class="fact"><span>Plan cost</span><strong>${inr(data.schedule.cost)}</strong><em>Energy + demand + cycling</em></div>
@@ -556,9 +557,9 @@ views.billing=root=>{
    <div class="fact"><span>Cost breakdown</span><strong style="font-size:13px">Energy ${inrK(data.schedule.breakdown.energy)} · Demand ${inrK(data.schedule.breakdown.demand)}</strong><em>Cycling ${inr(data.schedule.breakdown.cycling)}</em></div></div></section>
  </div>`;
  countUp(root.querySelector('.sv'),saved,0,'₹');countUp(root.querySelector('.im'),imp/1000,1);countUp(root.querySelector('.ex'),exp/1000,1);countUp(root.querySelector('.nt'),Math.abs(net),0,net<0?'−₹':'₹');
- const ms=months.map(m=>mAgg(m,'savings')),cur=months.indexOf(month);
+ const ms=months.map(m=>mAgg(m,'saving')),cur=months.indexOf(month);
  barChart(root.querySelector('.sav'),{labels:months,height:210,gap:.3,label:'Savings by month',xLabel:i=>monthName(months[i]),fmtY:v=>inrK(v),fmtTip:v=>inr(v),tipTitle:i=>monthName(months[i])+' '+months[i].slice(0,4)+' · '+daily.date.filter(x=>x.startsWith(months[i])).length+' days',
-  series:[{name:'Avoided import value',values:ms,color:i=>i===cur?'#4ade80':'#16a34a'}]});
+  series:[{name:'Saved',values:ms,color:i=>i===cur?'#4ade80':'#16a34a'}]});
  const gl=idx.map(i=>daily.date[i]);
  barChart(root.querySelector('.gb'),{labels:gl,height:180,gap:.25,label:'Daily export and import for the month',xTicks:6,xLabel:i=>gl[i].slice(8),tipTitle:i=>longDate(gl[i]),fmtTip:v=>fmt(Math.abs(v),0)+' kWh',
   series:[{name:'Export',values:pick('export_kwh'),color:'#f59e0b'},{name:'Import',values:pick('import_kwh').map(v=>-v),color:'#475569'}]});
