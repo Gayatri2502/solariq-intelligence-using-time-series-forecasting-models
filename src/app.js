@@ -1,6 +1,6 @@
 /* SolarIQ studio views: Overview, Production, Battery, Billing.
-   Every number below is read or derived from the embedded workbook data (data.*).
-   Derived values are labelled as derived in the UI. */
+   Every number is read from the workbook: data/module-data.json (models, daily, replay)
+   and data/studio-data.json (weather, demand, battery, inverter electricals, tariff). */
 (function(){
 const N=96, STEP_H=.25, cfg=data.config;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -25,12 +25,13 @@ const cache={};
 function day(){
  const key=date();if(cache[key])return cache[key];
  const d=data.days[key],p=d.power;
- const batt=p.soc_kwh.map((v,i)=>i?(v-p.soc_kwh[i-1])/STEP_H:0);           // kW, + charging
- const load=p.ac_kw.map((v,i)=>Math.max(0,v+p.exchange[i]-batt[i]));       // energy balance, derived
+ const x=studioData.replay[key];
+ const batt=x.charge_kw.map((v,i)=>v-x.discharge_kw[i]);                 // kW, + charging (battery sheet)
+ const load=x.demand_kw;                                                  // demand sheet
  let acc=0;const cum=p.ac_kw.map(v=>acc+=v*STEP_H);
  const first=p.ac_kw.findIndex(v=>v>0), last=N-1-[...p.ac_kw].reverse().findIndex(v=>v>0);
  let peak=0;p.ac_kw.forEach((v,i)=>{if(v>p.ac_kw[peak])peak=i;});
- return cache[key]={d,p,batt,load,cum,first,last,peak,events:buildEvents(d,p,batt,peak)};
+ return cache[key]={x,d,p,batt,load,cum,first,last,peak,events:buildEvents(d,p,batt,peak)};
 }
 function buildEvents(d,p,batt,peak){
  const ev=[],push=(i,title,sub,color)=>ev.push({i,title,sub,color});
@@ -240,7 +241,8 @@ views.overview=root=>{
   </div>
   <div class="hero-copy"><span class="date-chip"><i></i><span class="hd">—</span></span><h2 class="greet">—</h2><p class="story">—</p></div>
   <div class="hero-now"><span>Producing now</span><div class="big"><span class="now-kw">0</span><small>kW</small></div><div class="chip-row"><span class="badge good now-pct">—</span><span class="badge now-x">—</span></div></div>
-  <div class="weather"><div class="top"><span>${icon.sun.replace('<svg','<svg width="16" height="16" style="fill:none;stroke:#f59e0b;stroke-width:1.6;vertical-align:-3px;margin-right:6px"')}Irradiance<em>Plane-of-array · measured</em></span><span class="mid"><span class="poa">0</span><small>W/m²</small></span></div>
+  <div class="weather"><div class="top"><span>${icon.sun.replace('<svg','<svg width="16" height="16" style="fill:none;stroke:#f59e0b;stroke-width:1.6;vertical-align:-3px;margin-right:6px"')}<span class="sky">—</span><em class="wx">—</em></span><span class="mid"><span class="amb">0</span><small>°C</small></span></div>
+   <div class="legend-row" style="justify-content:space-between;margin-top:8px"><span><b class="poa" style="color:var(--text);font-size:15px">0</b>&nbsp;W/m² POA</span><span>Module <b class="modc" style="color:var(--text)">—</b>°C</span></div>
    <div class="irr-track"><i class="irr"></i></div><div class="legend-row" style="justify-content:space-between;margin-top:6px"><span>☀ ${clock(c.first)}</span><span class="spark-poa" style="flex:1;margin:0 8px;height:22px"></span><span>${clock(c.last+1)} ☾</span></div></div>
  </section>
  <section class="tile solar-card lift" aria-label="Solar today">
@@ -255,7 +257,7 @@ views.overview=root=>{
   <div class="kv" style="flex:1"><div>Power<span><strong class="b-rate">—</strong><em class="b-rate-t">—</em></span></div><div>Reserve<span><strong>${f0(cfg.reserve_kwh/cfg.battery_kwh*100)}%</strong><em>${f0(cfg.reserve_kwh)} kWh kept</em></span></div><div class="b-eta-row">Estimate<span><strong class="b-eta">—</strong><em class="b-eta-t">at current rate</em></span></div></div></div>
  </section>
  <section class="tile span-6" aria-label="Production versus expected">
-  ${head('pulse','Production vs expected',longDate(date())+' · kW every 15 min',legend([['Measured AC','#f59e0b'],['Plant load (derived)','#2563eb'],['Workbook expected','#64748b',1]]))}
+  ${head('pulse','Production vs expected',longDate(date())+' · kW every 15 min',legend([['Solar AC','#f59e0b'],['Plant demand','#2563eb'],['Expected','#64748b',1]]))}
   <div class="pv-chart"></div>
  </section>
  <section class="tile span-3 lift" aria-label="Savings">
@@ -269,8 +271,8 @@ views.overview=root=>{
   ${head('bolt','Live activity','Events from the replay · <span class="act-t">—</span>','<span class="badge solar act-n">0</span>')}
   <ul class="activity"></ul>
  </section></div>`;
- const pv=lineChart(root.querySelector('.pv-chart'),{labels:Array.from({length:N},(_,i)=>clock(i)),height:210,now:S.t,nowRef:()=>S.t,label:'Measured AC power, derived plant load and workbook expected AC power for the replay day',
-  series:[{name:'Measured AC',values:p.ac_kw,color:'#f59e0b',area:true,clip:true},{name:'Plant load (derived)',values:c.load,color:'#2563eb',clip:true,width:1.6},{name:'Expected AC',values:p.expected_kw,color:'#64748b',dash:true}],
+ const pv=lineChart(root.querySelector('.pv-chart'),{labels:Array.from({length:N},(_,i)=>clock(i)),height:210,now:S.t,nowRef:()=>S.t,label:'Solar AC power, plant demand and expected AC power for the replay day',
+  series:[{name:'Measured AC',values:p.ac_kw,color:'#f59e0b',area:true,clip:true},{name:'Plant demand',values:c.load,color:'#2563eb',clip:true,width:1.6},{name:'Expected AC',values:p.expected_kw,color:'#64748b',dash:true}],
   fmtY:v=>fmt(v,0),fmtTip:v=>fmt(v,0)+' kW',xTicks:5});
  root.querySelector('.spark-poa').innerHTML=spark(Array.from({length:24},(_,h)=>sum(p.poa_w_m2.slice(h*4,h*4+4))/4),'#f59e0b',140,22,true);
  const prev=daily.savings.slice(Math.max(0,di-30),di),avg=sum(prev)/(prev.length||1),delta=avg?((daily.savings[di]-avg)/avg*100):0;
@@ -290,14 +292,17 @@ views.overview=root=>{
   set(root,'.now-x',ex<0?'Exporting '+f0(-ex)+' kW':'Importing '+f0(ex)+' kW');
   const chipv=(cls,v,lbl)=>{const n=root.querySelector(cls);n.querySelector('.v').textContent=v;if(lbl)n.querySelector('span').firstChild.textContent=lbl;};
   chipv('.c-solar',f0(ac));chipv('.c-grid',f0(Math.abs(ex)),ex<0?'Grid · export':'Grid · import');
-  chipv('.c-batt',(b>0?'+':b<0?'−':'')+f0(Math.abs(b)),'Battery · '+f0(p.soc_kwh[t]/cfg.battery_kwh*100)+'%');chipv('.c-load',f0(c.load[t]));
+  chipv('.c-batt',(b>0?'+':b<0?'−':'')+f0(Math.abs(b)),'Battery · '+f0(p.soc_kwh[t]/cfg.battery_kwh*100)+'%');chipv('.c-load',f0(c.load[t]),'Plant demand');
   const svg=root.querySelector('svg.hero-svg-el');
   const flow=(cls,on,rev)=>{const f=svg.querySelector('.'+cls);f.classList.toggle('on',on);f.classList.toggle('rev',!!rev);};
   flow('f-solar',ac>1);flow('f-batt',Math.abs(b)>1,b<0);flow('f-load',c.load[t]>1);flow('f-grid',Math.abs(ex)>1,ex>0);
   svg.querySelectorAll('.glint').forEach(g=>g.setAttribute('opacity',(clamp(d.heat[g.dataset.inv][t],0,1)*.38).toFixed(2)));
   const soc=p.soc_kwh[t]/cfg.battery_kwh;const sf=svg.querySelector('.soc-fill');sf.setAttribute('points',pts([[202,182,5],[202+54*soc,182,5],[202+54*soc,182,23],[202,182,23]]));
   svg.querySelector('.sun').style.opacity=clamp(p.poa_w_m2[t]/900,.15,1);
-  set(root,'.poa',f0(p.poa_w_m2[t]));root.querySelector('.irr').style.width=clamp(p.poa_w_m2[t]/1100*100,0,100)+'%';
+  set(root,'.poa',f0(p.poa_w_m2[t]));const w=c.x.weather;
+  set(root,'.amb',f0(w.ambient_c[t]));set(root,'.modc',f0(w.module_c[t]));
+  set(root,'.sky',w.rain_mm[t]>0?'Rain':w.cloud_pct[t]<20?'Clear sky':w.cloud_pct[t]<60?'Partly cloudy':'Overcast');
+  set(root,'.wx','Cloud '+f0(w.cloud_pct[t])+'% · RH '+f0(w.humidity_pct[t])+'% · Wind '+f1(w.wind_m_s[t])+' m/s');root.querySelector('.irr').style.width=clamp(p.poa_w_m2[t]/1100*100,0,100)+'%';
   const today=c.cum[t];set(root,'.today-kwh',f1(today));
   set(root,'.pct',f0(today/d.metrics.expected*100)+'%');
   let pk=0;for(let i=0;i<=t;i++)if(p.ac_kw[i]>p.ac_kw[pk])pk=i;
@@ -347,8 +352,12 @@ views.production=root=>{
   ${head('pulse','<span class="sel-name">'+S.inverter+'</span> · actual vs expected','XGBoost expected output from irradiance and module temperature','<span class="badge sel-mae">—</span>')}
   ${legend([['Actual','#f59e0b'],['XGBoost expected','#2563eb',1]])}<div class="inv-chart"></div>
  </section>
- <section class="tile span-6" aria-label="Irradiance">
-  ${head('sun','Plane-of-array irradiance','Measured · W/m²','<a class="btn" href="#generation">Forecasts '+icon.arrowUp+'</a>')}
+ <section class="tile span-6" aria-label="Power conversion">
+  ${head('bolt','<span class="sel-name2">'+S.inverter+'</span> · DC to AC conversion','Inverter sheet · string DC input, three-phase AC output, cabinet temperature','<span class="badge good conv-eff">—</span>')}
+  <div class="conv"></div>
+ </section>
+ <section class="tile span-12" aria-label="Irradiance sensors">
+  ${head('sun','Irradiance sensors','Weather station components and two pyranometers · W/m²',legend([['POA','#f97316'],['GHI','#f59e0b'],['DNI','#ef4444'],['DHI','#60a5fa'],['PYR-01','#7c3aed',1],['PYR-02','#0d9488',1]]))}
   <div class="poa-chart"></div>
  </section></div>`;
  // field SVG (flat isometric blocks)
@@ -372,7 +381,7 @@ views.production=root=>{
   g.addEventListener('pointerleave',hideTip);});
  const listHost=root.querySelector('.inv-list');
  listHost.innerHTML=inv.map(id=>{const flags=data.assets[id].replay[date()].anomaly.filter(v=>v!=null&&v>0).length;
-  return `<button type="button" class="inv-row" data-inv="${id}" aria-pressed="${id===S.inverter}"><span class="tag">${id.slice(-2)}</span><span><b>${id}</b><small>${flags?flags+' flagged interval'+(flags>1?'s':''):'No anomaly flags'} · ${f0(data.assets[id].rated)} kW</small><span class="meter"><i></i></span></span><span class="kw">—</span></button>`;}).join('');
+  return `<button type="button" class="inv-row" data-inv="${id}" aria-pressed="${id===S.inverter}"><span class="tag">${id.slice(-2)}</span><span><b>${id}</b><small>${flags?flags+' flagged interval'+(flags>1?'s':''):'No anomaly flags'} · ${f0(data.assets[id].rated)} kW</small><span class="meter"><i></i></span></span><span style="text-align:right"><span class="kw">—</span><small class="tmp">—</small></span></button>`;}).join('');
  listHost.querySelectorAll('.inv-row').forEach(b=>b.onclick=()=>pick(b.dataset.inv));
  const flagged=inv.filter(id=>data.assets[id].replay[date()].anomaly.some(v=>v!=null&&v>0)).length;
  set(root,'.inv-ok',flagged?flagged+' with flags':'All normal');root.querySelector('.inv-ok').className='badge '+(flagged?'warn':'good')+' inv-ok';
@@ -398,22 +407,52 @@ views.production=root=>{
  set(root,'.sel-mae','Holdout MAE '+f1(a.comparisonMAE.XGBoost)+' kW');
  const ic=lineChart(root.querySelector('.inv-chart'),{labels:Array.from({length:N},(_,i)=>clock(i)),height:200,now:S.t,nowRef:()=>S.t,label:S.inverter+' actual and XGBoost expected output',
   series:[{name:'Actual',values:rp.actual,color:'#f59e0b',area:true,clip:true},{name:'XGBoost expected',values:rp.xgb,color:'#2563eb',dash:true}],fmtTip:v=>fmt(v,1)+' kW'});
- const pc=lineChart(root.querySelector('.poa-chart'),{labels:Array.from({length:N},(_,i)=>clock(i)),height:200,now:S.t,nowRef:()=>S.t,label:'Plane-of-array irradiance',
-  series:[{name:'Irradiance',values:p.poa_w_m2,color:'#f97316',area:true,clip:true},{name:'Irradiance (rest of day)',values:p.poa_w_m2,color:'#fdba74',dash:true,noTip:true}],fmtTip:v=>fmt(v,0)+' W/m²'});
+ const wx=c.x.weather,py=c.x.pyranometers;
+ const pc=lineChart(root.querySelector('.poa-chart'),{labels:Array.from({length:N},(_,i)=>clock(i)),height:210,now:S.t,nowRef:()=>S.t,label:'Irradiance components and pyranometer readings',
+  series:[{name:'POA',values:wx.poa_w_m2,color:'#f97316',area:true},{name:'GHI',values:wx.ghi_w_m2,color:'#f59e0b'},{name:'DNI',values:wx.dni_w_m2,color:'#ef4444',width:1.5},{name:'DHI',values:wx.dhi_w_m2,color:'#60a5fa',width:1.5},
+   ...Object.entries(py).map(([k,v],j)=>({name:k,values:v,color:j?'#0d9488':'#7c3aed',dash:true,width:1.4}))],fmtTip:v=>fmt(v,0)+' W/m²'});
+ const iv=c.x.inverters[S.inverter],convHost=root.querySelector('.conv');
+ convHost.innerHTML=`<svg viewBox="0 0 560 230" class="conv-svg" role="img" aria-label="${S.inverter} DC to AC conversion">
+  <defs><linearGradient id="cvPv" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#1e3a8a"/><stop offset="1" stop-color="#3b5bdb"/></linearGradient><clipPath id="cvClip"><rect x="392" y="140" width="150" height="56" rx="10"/></clipPath></defs>
+  <g transform="translate(14 46)">${[0,1,2].map(r=>[0,1,2,3].map(q=>`<rect x="${q*24}" y="${r*30}" width="22" height="28" rx="3" fill="url(#cvPv)" stroke="#c7d2fe" stroke-width=".6"/>`).join('')).join('')}</g>
+  <text x="14" y="34" class="cv-l">PV strings · DC</text>
+  <path class="wire w-dc" d="M112 90 H206"/><path class="wire w-dc" d="M112 104 H206" />
+  <rect x="206" y="44" width="148" height="112" rx="18" fill="var(--ink-card)"/>
+  <text x="280" y="72" text-anchor="middle" fill="#fde68a" font-size="12" font-weight="750">${S.inverter}</text>
+  <text x="280" y="88" text-anchor="middle" fill="#9aa6c4" font-size="9.5">${f0(data.assets[S.inverter].rated)} kW rated</text>
+  <text x="280" y="122" text-anchor="middle" fill="#fff" font-size="24" font-weight="800" class="cv-eff">—</text>
+  <text x="280" y="140" text-anchor="middle" fill="#9aa6c4" font-size="9.5">conversion efficiency</text>
+  <g transform="translate(338 54)"><rect width="8" height="92" rx="4" fill="rgba(255,255,255,.12)"/><rect class="cv-therm" x="0" y="92" width="8" height="0" rx="4" fill="#f97316"/></g>
+  <path class="wire w-ac" d="M354 90 H446"/><path class="wire w-ac" d="M354 104 H446"/><path class="wire w-ac" d="M354 118 H446"/>
+  <g transform="translate(446 54)"><path d="M10 92 L30 0 L50 92 M18 56 H42 M14 74 H46 M30 0 V92" stroke="#64748b" stroke-width="2" fill="none"/></g>
+  <text x="500" y="34" text-anchor="end" class="cv-l">Grid · 3-phase AC</text>
+  <g clip-path="url(#cvClip)"><path class="sine" d="${Array.from({length:40},(_,k)=>(k?'L':'M')+(392+k*8)+' '+(168-18*Math.sin(k*8/18))).join('')}" stroke="#f59e0b" stroke-width="2" fill="none"/></g>
+  <g class="cv-vals" font-size="11" fill="var(--text)">
+   <text x="14" y="160" font-weight="750" class="cv-dcp">—</text><text x="14" y="176" fill="var(--muted)" class="cv-dc">—</text>
+   <text x="280" y="184" text-anchor="middle" fill="var(--muted)" class="cv-temp">—</text>
+   <text x="392" y="214" font-weight="750" class="cv-acp">—</text><text x="392" y="228" fill="var(--muted)" class="cv-ac">—</text></g>
+  </svg><p class="note">Operating hours on this day ${f1(iv.operating_hours)} h · availability ${f0(Math.min(...iv.availability_pct))}–${f0(Math.max(...iv.availability_pct))}%.</p>`;
  const heatColor=u=>{u=clamp(u,0,1);if(u<.02)return 'var(--heat-low)';const stops=[[253,230,138],[245,158,11],[234,88,12]],k=u*2,i=Math.min(1,Math.floor(k)),f=k-i,a=stops[i],b=stops[i+1];return `rgb(${a.map((v,j)=>Math.round(v+(b[j]-v)*f)).join(',')})`;};
  return t=>{
   const ac=p.ac_kw[t];set(root,'.h-now',f0(ac));set(root,'.h-today',f0(c.cum[t]));
   const r=p.expected_kw[t]>0?ac/p.expected_kw[t]:null;
   set(root,'.p-lede',r==null?'The array is idle overnight. Scrub the replay to daylight hours to see live output.':'The array is producing '+f0(r*100)+'% of workbook expected output at '+clock(t)+'. Utilisation is shown per inverter block.');
   fieldHost.querySelectorAll('.inv-block').forEach(g=>{const id=g.dataset.inv,u=d.heat[id][t];g.classList.toggle('on',id===S.inverter);g.querySelectorAll('.cell').forEach(cl=>cl.setAttribute('fill',heatColor(u)));g.querySelector('.kw').textContent=f0(u*data.assets[id].rated)+' kW';});
-  listHost.querySelectorAll('.inv-row').forEach(b=>{const u=d.heat[b.dataset.inv][t];b.querySelector('.kw').textContent=f0(u*data.assets[b.dataset.inv].rated)+' kW';b.querySelector('.meter i').style.width=clamp(u*100,0,100)+'%';});
+  listHost.querySelectorAll('.inv-row').forEach(b=>{const u=d.heat[b.dataset.inv][t];b.querySelector('.kw').textContent=f0(u*data.assets[b.dataset.inv].rated)+' kW';b.querySelector('.tmp').textContent=f1(c.x.inverters[b.dataset.inv].temperature_c[t])+' °C';b.querySelector('.meter i').style.width=clamp(u*100,0,100)+'%';});
   ic.setNow(t);pc.setNow(t);
+  const dcKw=iv.dc_voltage[t]*iv.dc_current[t]/1000,acKw=Math.sqrt(3)*iv.ac_voltage[t]*iv.ac_current[t]/1000,eff=dcKw>1?acKw/dcKw*100:null,on=dcKw>1;
+  set(convHost,'.cv-eff',eff==null?'Idle':f1(Math.min(eff,100))+'%');set(root,'.conv-eff',eff==null?'No DC input':f1(Math.min(eff,100))+'% efficient');
+  set(convHost,'.cv-dcp',f1(dcKw)+' kW DC');set(convHost,'.cv-dc',f0(iv.dc_voltage[t])+' V · '+f0(iv.dc_current[t])+' A');
+  set(convHost,'.cv-acp',f1(acKw)+' kW AC');set(convHost,'.cv-ac',f0(iv.ac_voltage[t])+' V · '+f0(iv.ac_current[t])+' A');
+  set(convHost,'.cv-temp','Cabinet '+f1(iv.temperature_c[t])+' °C · module '+f1(iv.module_c[t])+' °C');
+  const th=clamp((iv.temperature_c[t]-20)/45,0,1)*92;const tr=convHost.querySelector('.cv-therm');tr.setAttribute('y',92-th);tr.setAttribute('height',th);
+  convHost.querySelector('svg').classList.toggle('live',on);
  };
 };
 
 views.battery=root=>{
  const c=day(),{p}=c,sch=data.schedule.schedule||[],sd=data.schedule;
- const charged=sum(c.batt.map(v=>Math.max(0,v)))*STEP_H,discharged=sum(c.batt.map(v=>Math.max(0,-v)))*STEP_H;
+ const charged=sum(c.x.charge_kw)*STEP_H,discharged=sum(c.x.discharge_kw)*STEP_H,H=studioData.history;
  const segs=[];sch.forEach((row,i)=>{const m=row.charge_kwh>1e-5?'Charge':row.discharge_kwh>1e-5?'Discharge':null;if(!m)return;const l=segs.at(-1);if(l&&l.m===m&&l.e===i){l.e=i+1;l.k+=row[m.toLowerCase()+'_kwh'];}else segs.push({m,s:i,e:i+1,k:row[m.toLowerCase()+'_kwh']});});
  const schDate=sch[0]?.period.slice(0,10);
  root.innerHTML=`<div class="page-head" style="--accent:var(--battery)"><div><p class="eyebrow">Plant battery · ${f0(cfg.battery_kwh)} kWh · ${f0(cfg.charge_kw)} kW charge / ${f0(cfg.discharge_kw)} kW discharge</p><h1>Battery</h1><p class="lede b-lede">—</p></div>
@@ -424,12 +463,11 @@ views.battery=root=>{
   <div class="batt-stage"><div class="battery3d" role="img" aria-label="Battery state of charge"><div class="batt-scale"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div><div class="cap"></div><div class="shell"><div class="fill"></div><div class="shine"></div><div class="bubbles">${[12,30,48,66,84].map((l,i)=>`<i style="left:${l}%;animation-delay:${i*.45}s"></i>`).join('')}</div></div>
    <div class="pct"><span class="soc">0</span><small>%</small></div><div class="sub">— kWh of ${f0(cfg.battery_kwh)}</div>
    <div class="reserve" style="bottom:${6+(cfg.reserve_kwh/cfg.battery_kwh)*246}px"><span>Reserve ${f0(cfg.reserve_kwh/cfg.battery_kwh*100)}%</span></div></div>
-  <div class="batt-facts"><div class="fact"><span class="eta-l">Estimate</span><strong class="eta">—</strong><em class="eta-s">at current rate</em></div><div class="fact"><span>Usable above reserve</span><strong class="usable">—</strong><em>${f0(cfg.reserve_kwh)} kWh minimum reserve</em></div><div class="fact"><span>Charged today</span><strong>${f0(charged)} kWh</strong><em>Discharged ${f0(discharged)} kWh · from SoC changes</em></div></div></div>
+  <div class="batt-facts"><div class="fact"><span class="eta-l">Estimate</span><strong class="eta">—</strong><em class="eta-s">at current rate</em></div><div class="fact"><span>Usable above reserve</span><strong class="usable">—</strong><em>${f0(cfg.reserve_kwh)} kWh minimum reserve</em></div><div class="fact"><span>Charged today</span><strong>${f0(charged)} kWh</strong><em>Discharged ${f0(discharged)} kWh</em></div></div></div>
  </section>
  <section class="tile span-7" aria-label="Charge and discharge">
-  ${head('pulse','Charge &amp; discharge',esc(longDate(date()))+' · state of charge and battery power',legend([['State of charge','#7c3aed'],['Charging','#8b5cf6'],['Discharging','#60a5fa']]))}
+  ${head('pulse','Charge &amp; discharge',esc(longDate(date()))+' · state of charge and battery power',legend([['State of charge','#7c3aed'],['Charge kW','#8b5cf6'],['Discharge kW','#60a5fa']]))}
   <div class="soc-chart"></div><div class="rate-chart" style="margin-top:4px"></div>
-  <p class="note">Battery power is derived from the change in measured state of charge per 15-minute interval.</p>
  </section>
  <section class="tile span-5" aria-label="Reserve">
   ${head('shield','Minimum reserve','Configured energy the dispatch model never draws below','<span class="mid" style="font-size:22px">'+f0(cfg.reserve_kwh/cfg.battery_kwh*100)+'%</span>','color:var(--battery)')}
@@ -443,14 +481,13 @@ views.battery=root=>{
   <div class="bento" style="gap:12px;margin-top:6px;grid-template-columns:repeat(2,minmax(0,1fr))"><div><table class="seg-table"><thead><tr><th>Action</th><th>Window</th><th>Energy</th></tr></thead><tbody>${segs.slice(0,6).map(s=>`<tr><td><span class="mode-dot" style="background:${s.m==='Charge'?'#8b5cf6':'#60a5fa'}"></span>${s.m}</td><td>${clock(s.s)}–${clock(s.e)}</td><td>${f0(s.k)} kWh</td></tr>`).join('')||'<tr><td colspan="3">Hold state all day</td></tr>'}</tbody></table></div>
   <div class="kv"><div>Planned throughput<strong>${f0(sd.battery_throughput_kwh)} kWh</strong></div><div>Plan cost<strong>${inr(sd.cost)}</strong></div><div>Without battery plan<strong>${inr(sd.baseline_cost)}</strong></div><div>Modelled saving<strong style="color:var(--good)">${inr(sd.baseline_cost-sd.cost)} · ${f0((1-sd.cost/sd.baseline_cost)*100)}%</strong></div></div></div>
  </section>
- <section class="tile span-12" aria-label="Battery health">
-  ${head('shield','Battery health','What the workbook records and what it does not','<a class="btn" href="#grid">Grid management '+icon.arrowUp+'</a>')}
-  <div class="bento" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
-   <div class="unavail"><strong>State of health · not recorded</strong>The workbook has no capacity-fade or SoH measurements.</div>
-   <div class="unavail"><strong>Cell temperature · not recorded</strong>No battery thermal telemetry is included.</div>
-   <div class="unavail"><strong>Cycle count · not recorded</strong>Equivalent cycles today ≈ ${fmt(discharged/cfg.battery_kwh,2)} (derived from discharged energy ÷ capacity).</div>
-   <div class="fact"><span>Data coverage</span><strong>${fmt(data.counts.battery,0)} rows</strong><em>Battery sheet · 15-minute SoC · ${esc(data.quality.battery.start.slice(0,10))} to ${esc(data.quality.battery.end.slice(0,10))}</em></div>
-  </div>
+ <section class="tile span-7" aria-label="Battery history">
+  ${head('chart','Daily battery throughput',H.date.length+' workbook days · kWh charged and discharged',legend([['Charged','#8b5cf6'],['Discharged','#60a5fa']]))}
+  <div class="bh"></div>
+ </section>
+ <section class="tile span-5" aria-label="Inverter temperatures">
+  ${head('cpu','Inverter peak temperature','Daily maximum cabinet temperature while producing · °C',legend(Object.keys(H.inverter_tmax).map((k,j)=>[k,['#f59e0b','#ef4444','#7c3aed','#0d9488'][j]])))}
+  <div class="itemp"></div>
  </section></div>`;
  const lab=Array.from({length:N},(_,i)=>clock(i));
  const sc=lineChart(root.querySelector('.soc-chart'),{labels:lab,height:150,now:S.t,nowRef:()=>S.t,min:0,max:100,ticks:2,label:'Battery state of charge in percent',fmtY:v=>fmt(v,0)+'%',refLine:cfg.reserve_kwh/cfg.battery_kwh*100,refText:'Reserve '+f0(cfg.reserve_kwh/cfg.battery_kwh*100)+'%',refColor:'#7c3aed',
@@ -462,6 +499,11 @@ views.battery=root=>{
   lineChart(root.querySelector('.plan-chart'),{labels:sl,height:150,min:0,max:cfg.battery_kwh,ticks:2,label:'Planned battery state of charge for the next day',fmtY:v=>fmt(v,0),xTicks:5,tipTitle:i=>longDate(schDate)+' · '+sl[i],
    series:[{name:'Planned SoC',values:sch.map(r=>r.soc_kwh),color:'#7c3aed',area:true,fmt:v=>fmt(v,0)+' kWh'},{name:'Charge',values:sch.map(r=>r.charge_kwh/STEP_H),color:'#8b5cf6',width:1.4,fmt:v=>fmt(v,0)+' kW'},{name:'Discharge',values:sch.map(r=>r.discharge_kwh/STEP_H),color:'#60a5fa',width:1.4,fmt:v=>fmt(v,0)+' kW'}]});
  }
+ const hi=H.date.indexOf(date());
+ barChart(root.querySelector('.bh'),{labels:H.date,height:190,gap:.15,label:'Daily battery charge and discharge',xTicks:7,xLabel:i=>monthName(H.date[i].slice(0,7))+' '+H.date[i].slice(8),tipTitle:i=>longDate(H.date[i]),fmtTip:v=>fmt(Math.abs(v),0)+' kWh',
+  series:[{name:'Charged',values:H.battery_charge,color:i=>i===hi?'#5b21b6':'#8b5cf6'},{name:'Discharged',values:H.battery_discharge.map(v=>-v),color:i=>i===hi?'#1d4ed8':'#60a5fa'}]});
+ lineChart(root.querySelector('.itemp'),{labels:H.date,height:190,label:'Daily peak inverter temperature',xTicks:4,xLabel:i=>monthName(H.date[i].slice(0,7)),tipTitle:i=>longDate(H.date[i]),min:Math.floor(Math.min(...Object.values(H.inverter_tmax).flat().filter(Number.isFinite))-2),fmtTip:v=>fmt(v,1)+' °C',
+  series:Object.entries(H.inverter_tmax).map(([k,v],j)=>({name:k,values:v,color:['#f59e0b','#ef4444','#7c3aed','#0d9488'][j],width:1.4}))});
  const stage=root.querySelector('.batt-main');
  return t=>{
   const soc=p.soc_kwh[t],pct=soc/cfg.battery_kwh*100,b=c.batt[t];
@@ -504,7 +546,7 @@ views.billing=root=>{
   <section class="tile span-3 ink stat" style="overflow:hidden"><span class="glow-amber"></span><div class="lbl">Net energy cost<span class="badge dark" style="background:rgba(251,191,36,.15);border:0">month to date</span></div><div class="mid nt">₹0</div><div class="sub">vs ${inr(without)} without solar</div><div class="progress"><i style="width:${without>0?clamp(net/without*100,0,100):0}%"></i></div></section>
   <section class="tile span-7 ink"><div class="tile-head"><span class="ico">${icon.leaf}</span><div><h2>Savings by month</h2><p>Avoided import value · ${months.length} workbook months</p></div><div class="right"><div style="text-align:right"><div class="mid">${inrK(totalSaved)}</div><span style="font-size:11px;color:#4ade80">${daily.date.length} days recorded</span></div></div></div><div class="sav"></div></section>
   <section class="tile span-5">${head('grid','Grid balance',monthName(month)+' · kWh per day',legend([['Export','#f59e0b'],['Import','#475569']]))}<div class="mid" style="font-size:20px">${exp>=imp?'+':'−'}${f0(Math.abs(exp-imp))}<small>kWh net ${exp>=imp?'exporter':'importer'} this month</small></div><div class="gb"></div></section>
-  <section class="tile span-7">${head('clock','Effective tariff','Daily cost per kWh from workbook interval tariffs',legend([['Import ₹/kWh','#475569'],['Export ₹/kWh','#f59e0b']]))}<div class="tar"></div><p class="note">Calculated as daily import cost ÷ import kWh and export revenue ÷ export kWh. Use Revenue analytics for ±10% tariff scenarios.</p></section>
+  <section class="tile span-7">${head('clock','Tariff timeline',esc(longDate(dt))+' · time-of-use import rate and grid import per 15 min','<span class="badge solar tou-now">—</span>')}<div class="tar"></div><div class="tariff"></div><div class="tariff-legend"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div><div class="legend-row tou-key" style="margin-top:8px"></div></section>
   <section class="tile span-5">${head('doc','Monthly statements','Workbook energy accounts · net of export credit','<a class="btn" href="#revenue">Revenue analytics '+icon.arrowUp+'</a>')}<div class="stmts">${months.slice().reverse().map(m=>{const n=mAgg(m,'import_cost')-mAgg(m,'actual_revenue');return `<div class="invoice"><span class="ico">${icon.doc}</span><span><b>${monthName(m)} ${m.slice(0,4)}</b><small>${f0(mAgg(m,'import_kwh'))} kWh in · ${f0(mAgg(m,'export_kwh'))} kWh out · ${daily.date.filter(x=>x.startsWith(m)).length} days</small></span><span><strong>${inr(n)}</strong><em style="color:${n<=0?'var(--good)':'var(--muted)'}">${n<=0?'Net credit':'Net cost'}</em></span></div>`;}).join('')}</div></section>
   <section class="tile span-12">${head('bolt','Next-day dispatch economics','MILP advisory plan · '+esc(data.schedule.currency_basis||''),'<a class="btn" href="#grid">Battery schedule '+icon.arrowUp+'</a>')}
    <div class="bento" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
@@ -520,8 +562,15 @@ views.billing=root=>{
  const gl=idx.map(i=>daily.date[i]);
  barChart(root.querySelector('.gb'),{labels:gl,height:180,gap:.25,label:'Daily export and import for the month',xTicks:6,xLabel:i=>gl[i].slice(8),tipTitle:i=>longDate(gl[i]),fmtTip:v=>fmt(Math.abs(v),0)+' kWh',
   series:[{name:'Export',values:pick('export_kwh'),color:'#f59e0b'},{name:'Import',values:pick('import_kwh').map(v=>-v),color:'#475569'}]});
- lineChart(root.querySelector('.tar'),{labels:gl,height:170,label:'Effective import and export tariff per day',xTicks:5,xLabel:i=>gl[i].slice(8)+'/'+gl[i].slice(5,7),tipTitle:i=>longDate(gl[i]),fmtY:v=>'₹'+fmt(v,1),fmtTip:v=>'₹'+fmt(v,2)+'/kWh',
-  series:[{name:'Import',values:idx.map(i=>daily.import_kwh[i]>0?daily.import_cost[i]/daily.import_kwh[i]:NaN),color:'#475569'},{name:'Export',values:idx.map(i=>daily.export_kwh[i]>0?daily.actual_revenue[i]/daily.export_kwh[i]:NaN),color:'#f59e0b'}]});
+ const x=day().x,tiers=[...new Set(x.import_rate)].sort((a,b)=>a-b),tc=['#86efac','#fde68a','#fb923c','#1e293b'],tname=['Off-peak','Standard','Shoulder','Peak'];
+ const tcol=r=>tc[Math.round(tiers.indexOf(r)*(tc.length-1)/Math.max(1,tiers.length-1))],tnm=r=>tname[Math.round(tiers.indexOf(r)*(tname.length-1)/Math.max(1,tiers.length-1))];
+ const lab=Array.from({length:N},(_,i)=>clock(i));
+ barChart(root.querySelector('.tar'),{labels:lab,height:220,gap:.15,label:'Grid import coloured by time-of-use tariff',xTicks:1,xLabel:()=>'',fmtTip:v=>fmt(v,0)+' kW',tipTitle:i=>lab[i]+' · '+tnm(x.import_rate[i])+' ₹'+fmt(x.import_rate[i],2)+'/kWh',
+  series:[{name:'Grid import',values:x.import_kw,color:i=>tcol(x.import_rate[i])},{name:'Solar export',values:x.export_kw.map(v=>-v),color:'#f59e0b'}]});
+ root.querySelector('.tariff').innerHTML=Array.from({length:24},(_,h)=>{const r=x.import_rate[h*4];return `<i title="${clock(h*4)} · ${tnm(r)} ₹${fmt(r,2)}/kWh" style="background:${tcol(r)}"></i>`;}).join('');
+ root.querySelector('.tou-key').innerHTML=tiers.map(r=>`<span><i style="background:${tcol(r)}"></i>${tnm(r)} ₹${fmt(r,2)}</span>`).join('')+`<span><i style="background:#f59e0b"></i>Export ₹${fmt(x.export_rate[0],2)}</span>`;
+ const peak=tiers.at(-1),pk=x.import_rate.map((r,i)=>r===peak?i:-1).filter(i=>i>=0);
+ set(root,'.tou-now','Peak '+clock(pk[0])+'–'+clock(pk.at(-1)+1)+' · ₹'+fmt(peak,2));
  return null;
 };
 

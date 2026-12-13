@@ -438,3 +438,13 @@ canvas[tabindex]{cursor:crosshair}
  .hero-art .c-grid{left:80%!important}.hero-art .c-solar{left:52%!important}.hero-art .c-load{left:22%!important}
  .tile-head{flex-wrap:wrap}.tile-head .right{margin-left:0;width:100%;justify-content:flex-start}
 }
+
+.conv-svg{width:100%;height:auto;display:block}
+.conv-svg .cv-l{font-size:10px;font-weight:700;fill:var(--faint);letter-spacing:.06em;text-transform:uppercase}
+.conv-svg .wire{stroke-width:3;stroke-linecap:round;fill:none;stroke-dasharray:3 8;opacity:.25}
+.conv-svg .w-dc{stroke:#f59e0b}.conv-svg .w-ac{stroke:#2563eb}
+.conv-svg.live .wire{opacity:1;animation:flow 1s linear infinite}
+.conv-svg .sine{transition:opacity .4s;opacity:.25}
+.conv-svg.live .sine{opacity:1;animation:sine 1.4s linear infinite}
+@keyframes sine{to{transform:translateX(-113px)}}
+.field svg{max-height:440px;margin:auto}

@@ -17,6 +17,7 @@ core = core.replace(
 core = core.replace("ctx.font='11px Helvetica, Arial'", "ctx.font='11px Inter, -apple-system, Helvetica, Arial'")
 payload = (root / 'data/module-data.json').read_text().replace('<', '\\u003c')
 core = core.replace('__DATA__', payload)
+core += '\nconst studioData=' + (root / 'data/studio-data.json').read_text().replace('<', '\\u003c') + ';\n'
 
 page = (src / 'shell.html').read_text()
 for key, value in {
